@@ -44,7 +44,9 @@ ESC menu. Gamepad triggers/stick also work.
   vegetation is split into 120 m spatial chunks (~390 MultiMesh nodes) so
   **frustum culling** (camera + shadow passes) and per-chunk **distance
   culling** actually skip off-screen instances; **occlusion culling** is
-  enabled with occluder volumes on the farm buildings; driving physics does
+  enabled with occluder volumes on the farm buildings; **physics
+  interpolation** keeps motion smooth when the display refresh (90/120 Hz)
+  is faster than the 60 Hz physics tick; driving physics does
   a single cached nearest-track lookup per tick; HUD text updates only on
   change; and the frame rate is **unlocked** (`Engine.max_fps = 0`, vsync
   off) so a 90/120 Hz display runs at its refresh rate. An enlarged audio

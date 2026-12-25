@@ -31,6 +31,10 @@ var offroad := false
 var cam_transition := 1.0
 var trans_from_pos := Vector3.ZERO
 var trans_from_look := Vector3.ZERO
+var bike_xf_prev := Transform3D.IDENTITY
+var bike_xf_curr := Transform3D.IDENTITY
+var _xf_init := false
+var _xf_snap := false
 var cam_snap := true
 var cam_pos := Vector3.ZERO
 var cam_look := Vector3.ZERO
@@ -206,6 +210,9 @@ func _place_bike() -> void:
 	bike_root.position = Vector3(pos.x, track.surface_height(pos), pos.z)
 	heading = atan2(-tang.x, -tang.z) + 0.10
 	bike_root.rotation = Vector3(0, heading, 0)
+	bike_xf_curr = bike_root.global_transform
+	bike_xf_prev = bike_xf_curr
+	_xf_init = true
 	lean_node.rotation.z = deg_to_rad(-4.0)
 	last_idx = idx
 	unwrapped = float(idx)
@@ -548,6 +555,7 @@ func toggle_mute(btn: Button = null) -> void:
 func _snap_camera() -> void:
 	cam_snap = true
 	cam_transition = 1.0
+	_xf_snap = true
 
 
 func reset_to_track() -> void:
@@ -557,6 +565,7 @@ func reset_to_track() -> void:
 	var pt: Vector3 = near["point"]
 	var tang: Vector3 = near["tangent"]
 	bike_root.position = Vector3(pt.x, track.surface_height(pt), pt.z)
+	bike_root.reset_physics_interpolation()
 	heading = atan2(-tang.x, -tang.z)
 	speed = 6.0 if mounted else 0.0
 	last_idx = int(near["idx"])
@@ -770,6 +779,13 @@ func _physics_process(dt: float) -> void:
 	var pitch := atan2(h_front - h_back, 1.5)
 	bike_root.rotation = Vector3(pitch, heading, 0)
 	bike_root.position.y = _surf_at(pos, near)
+	if _xf_init:
+		bike_xf_prev = bike_xf_curr
+	bike_xf_curr = bike_root.global_transform
+	_xf_init = true
+	if _xf_snap:
+		bike_xf_prev = bike_xf_curr
+		_xf_snap = false
 	last_idx = int(near["idx"])
 	var n := track.idx_count()
 	var delta := int(near["idx"]) - last_idx_from_prev(prev_unwrapped, n)
@@ -911,6 +927,9 @@ func _process(dt: float) -> void:
 		# Cockpit-only camera, rigidly attached to the bike: the front
 		# fairing, handlebars and windscreen stay in frame, no rider model.
 		var xf := bike_root.global_transform
+		if _xf_init:
+			xf = bike_xf_prev.interpolate_with(bike_xf_curr,
+					Engine.get_physics_interpolation_fraction())
 		var desired2 := xf * Vector3(0, 1.58, 0.62)
 		var look2 := xf * Vector3(0, 0.70, -14.0)
 		if cam_snap or cam_transition >= 1.0:
