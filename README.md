@@ -39,17 +39,18 @@ ESC menu. Gamepad triggers/stick also work.
   recursively branched trees with leaf-card canopies, instanced wheat/grass
   with a wind shader, farms, fences, hay bales, power lines and a distant
   mountain ring. No primitive cube/sphere/cylinder stand-ins are used.
-- Performance without cutting visuals — the same models, textures, shadow
-  quality and vegetation counts as before, optimized underneath:
+- Performance tuning (v1.0.4) — the same models, textures and vegetation
+  counts as before; shadows use the fastest settings (256 px directional
+  shadow map, Hard/Fastest soft-shadow filter, 16-bit positional atlas at
+  256 px on mobile) and the render scale starts at 0.50:
   vegetation is split into 120 m spatial chunks (~390 MultiMesh nodes) so
   **frustum culling** (camera + shadow passes) and per-chunk **distance
   culling** actually skip off-screen instances; **occlusion culling** is
   enabled with occluder volumes on the farm buildings; **physics
   interpolation** keeps motion smooth when the display refresh (90/120 Hz)
   is faster than the 60 Hz physics tick; **dynamic resolution scaling**
-  (0.50–1.00, FSR-upscaled) adapts only the internal render scale to hold
-  the display refresh rate on weaker GPUs — models, textures, shadows and
-  vegetation are never reduced; driving physics does
+  (0.50–1.00, FSR-upscaled, starting at 0.50) adapts only the internal
+  render scale to hold the display refresh rate on weaker GPUs; driving physics does
   a single cached nearest-track lookup per tick; HUD text updates only on
   change; and the frame rate is **unlocked** (`Engine.max_fps = 0`, vsync
   off) so a 90/120 Hz display runs at its refresh rate. An enlarged audio

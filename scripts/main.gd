@@ -65,7 +65,7 @@ var _hud_gear := ""
 var _hud_lap := -1
 var _hud_tenth := -1
 var _hud_best := -1
-var _dyn_scale := 0.82
+var _dyn_scale := 0.5
 var _refresh_target := 60.0
 var _dyn_timer := 0.0
 
@@ -584,8 +584,9 @@ func reset_to_track() -> void:
 	show_msg("BACK ON TRACK", 1.4)
 
 
-## Single optimized profile (the former "Balanced" look): same models,
-## textures, shadow quality and vegetation counts as before — performance
+## Single optimized profile: same models, textures and vegetation counts
+## as before, with the fastest shadow settings (256px directional shadow,
+## hard filter — see project.godot) — performance
 ## comes from spatial chunking of the instanced vegetation (frustum
 ## culling actually culls), cheaper physics lookups and an uncapped frame
 ## rate, not from cutting visuals.  Internal 3D resolution is rendered at
