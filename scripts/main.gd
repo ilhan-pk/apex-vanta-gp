@@ -65,6 +65,9 @@ var _hud_gear := ""
 var _hud_lap := -1
 var _hud_tenth := -1
 var _hud_best := -1
+var _dyn_scale := 0.82
+var _refresh_target := 60.0
+var _dyn_timer := 0.0
 
 var obstacle_hash: Dictionary = {}
 var engine_player: AudioStreamPlayer
@@ -173,7 +176,7 @@ func _build_environment() -> void:
 	sun.light_color = Color(1.0, 0.93, 0.82)
 	sun.light_energy = 1.08
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 220.0
+	sun.directional_shadow_max_distance = 160.0
 	sun.shadow_bias = 0.06
 	add_child(sun)
 
@@ -588,8 +591,11 @@ func reset_to_track() -> void:
 ## rate, not from cutting visuals.  Internal 3D resolution is rendered at
 ## 82% and upscaled, which is visually near-identical on phone panels.
 func _apply_perf_profile() -> void:
+	var rr := DisplayServer.screen_get_refresh_rate()
+	_refresh_target = clampf(rr, 60.0, 144.0) if rr > 1.0 else 60.0
 	if get_viewport() != null:
-		get_viewport().scaling_3d_scale = 0.82
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		get_viewport().scaling_3d_scale = _dyn_scale
 	if sun != null:
 		sun.shadow_enabled = true
 	if dust != null:
@@ -956,6 +962,28 @@ func _process(dt: float) -> void:
 	else:
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
+
+	# Dynamic resolution scaling: hold the display refresh rate by adapting
+	# only the internal render scale (0.50..1.00, FSR-upscaled). Models,
+	# textures, shadows and vegetation are never reduced.
+	if started and not title_open:
+		_dyn_timer -= dt
+		var warm := true
+		if race_started and Time.get_ticks_msec() - race_start_ms < 2500:
+			warm = false
+		if warm and _dyn_timer <= 0.0:
+			_dyn_timer = 0.4
+			var fps_now := float(Engine.get_frames_per_second())
+			if fps_now > 1.0:
+				var changed := false
+				if fps_now < _refresh_target * 0.92 and _dyn_scale > 0.5:
+					_dyn_scale = maxf(0.5, _dyn_scale - 0.06)
+					changed = true
+				elif fps_now > _refresh_target * 0.99 and _dyn_scale < 1.0:
+					_dyn_scale = minf(1.0, _dyn_scale + 0.03)
+					changed = true
+				if changed:
+					get_viewport().scaling_3d_scale = _dyn_scale
 
 	# HUD refresh
 	if hud_root.visible:

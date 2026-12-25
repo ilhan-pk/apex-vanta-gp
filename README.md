@@ -46,7 +46,10 @@ ESC menu. Gamepad triggers/stick also work.
   culling** actually skip off-screen instances; **occlusion culling** is
   enabled with occluder volumes on the farm buildings; **physics
   interpolation** keeps motion smooth when the display refresh (90/120 Hz)
-  is faster than the 60 Hz physics tick; driving physics does
+  is faster than the 60 Hz physics tick; **dynamic resolution scaling**
+  (0.50–1.00, FSR-upscaled) adapts only the internal render scale to hold
+  the display refresh rate on weaker GPUs — models, textures, shadows and
+  vegetation are never reduced; driving physics does
   a single cached nearest-track lookup per tick; HUD text updates only on
   change; and the frame rate is **unlocked** (`Engine.max_fps = 0`, vsync
   off) so a 90/120 Hz display runs at its refresh rate. An enlarged audio

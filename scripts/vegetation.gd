@@ -54,7 +54,7 @@ func _multimesh(mesh: Mesh, transforms: Array, shadow: bool, nm: String) -> Node
 	elif nm.begins_with("Grass"):
 		dist_end = 340.0
 	elif nm.begins_with("Trees"):
-		dist_end = 950.0
+		dist_end = 750.0
 	elif nm.begins_with("Bushes"):
 		dist_end = 600.0
 	elif nm.begins_with("Rocks"):
@@ -107,8 +107,8 @@ func build(p_track: TrackData) -> Dictionary:
 		elif float(track.zone_f[i]) < 0.45:
 			forest_idx.append(i)
 
-	var wheat_mesh := _tuft_mesh(0.92, 0.95, 0.55, 7)
-	var grass_mesh := _tuft_mesh(1.0, 0.52, 0.35, 4)
+	var wheat_mesh := _tuft_mesh(0.92, 0.95, 0.55, 4)
+	var grass_mesh := _tuft_mesh(1.0, 0.52, 0.35, 3)
 	var wheat_light: Array = []
 	var wheat_dark: Array = []
 	var grass_light: Array = []
