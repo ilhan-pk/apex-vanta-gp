@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="20" fill="#12233a"/>
+  <rect y="86" width="128" height="10" fill="#e8c96a"/>
+  <circle cx="34" cy="78" r="17" fill="none" stroke="#f2f2f2" stroke-width="6"/>
+  <circle cx="96" cy="78" r="17" fill="none" stroke="#f2f2f2" stroke-width="6"/>
+  <path d="M34 78 L58 52 L84 52 L96 78 L70 78 L56 62 L44 78 Z" fill="#d92323"/>
+  <path d="M52 40 L76 40 L70 54 L50 54 Z" fill="#f5f5f5"/>
+  <path d="M58 52 L48 34 L62 30 LS8 44" fill="none"/>
+  <text x="64" y="26" font-family="sans-serif" font-size="15" font-weight="bold" fill="#e8c96a" text-anchor="middle">APEX VANTA</text>
+</svg>

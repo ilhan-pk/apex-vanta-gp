@@ -1,0 +1,7 @@
+.godot/
+build/
+android/
+*.keystore
+*.apk
+.DS_Store
+*.tmp
