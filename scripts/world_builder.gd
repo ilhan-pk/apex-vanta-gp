@@ -83,11 +83,13 @@ func _build_terrain() -> MeshInstance3D:
 	patch.seed = 9
 	patch.frequency = 0.012
 	patch.fractal_octaves = 3
-	var wheat_col := Color(0.42, 0.27, 0.09)
-	var plains_green := Color(0.23, 0.28, 0.10)
-	var forest_col := Color(0.13, 0.25, 0.09)
-	var deep_col := Color(0.07, 0.16, 0.06)
-	var dirt_col := Color(0.36, 0.27, 0.17)
+	# Green-only landscape: every biome is a shade of green (the golden
+	# wheat tufts still read as ripe crops against the green fields).
+	var wheat_col := Color(0.30, 0.37, 0.14)
+	var plains_green := Color(0.25, 0.34, 0.13)
+	var forest_col := Color(0.15, 0.28, 0.10)
+	var deep_col := Color(0.08, 0.19, 0.07)
+	var dirt_col := Color(0.28, 0.30, 0.17)
 	var rock_col := Color(0.32, 0.31, 0.29)
 	var snow_col := Color(0.75, 0.80, 0.88)
 	var s := MeshKit.new_surf()
@@ -352,6 +354,13 @@ func _build_farm(pos: Vector3, face_dir: Vector3, seed_value: int) -> Node3D:
 	MeshKit.add_box(s_door, Transform3D(Basis(Vector3.BACK, deg_to_rad(42.0)), Vector3(0, 1.5, -6.08)), Vector3(0.22, 4.1, 0.05))
 	MeshKit.add_box(s_door, Transform3D(Basis(Vector3.BACK, deg_to_rad(-42.0)), Vector3(0, 1.5, -6.08)), Vector3(0.22, 4.1, 0.05))
 	g.add_child(MeshKit.instance(MeshKit.build_mesh([s_door], [mats["house_white"]]), null, "BarnDoor"))
+	# occlusion-culling volume for the barn (depth pre-pass culling)
+	var barn_occ := OccluderInstance3D.new()
+	var barn_box := BoxOccluder3D.new()
+	barn_box.size = Vector3(6.6, 5.4, 12.6)
+	barn_occ.occluder = barn_box
+	barn_occ.position = Vector3(0, 2.6, 0)
+	g.add_child(barn_occ)
 	# silo with banded profile and dome
 	var s_silo := MeshKit.new_surf()
 	var silo_profile: Array = []
@@ -389,6 +398,12 @@ func _build_farm(pos: Vector3, face_dir: Vector3, seed_value: int) -> Node3D:
 		MeshKit.add_quad(s_win, Vector3(wx - 0.45, 1.35, -2.64), Vector3(wx + 0.45, 1.35, -2.64),
 				Vector3(wx + 0.45, 2.25, -2.64), Vector3(wx - 0.45, 2.25, -2.64))
 	house.add_child(MeshKit.instance(MeshKit.build_mesh([s_win], [mats["window"]]), null, "Windows"))
+	var house_occ := OccluderInstance3D.new()
+	var house_box := BoxOccluder3D.new()
+	house_box.size = Vector3(5.8, 5.0, 9.6)
+	house_occ.occluder = house_box
+	house_occ.position = Vector3(0, 2.4, 0)
+	house.add_child(house_occ)
 	return g
 
 

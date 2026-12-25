@@ -50,10 +50,11 @@ def make_road():
     n3 = tile_noise(rng, H, W, 2.4)
     img = np.zeros((H, W, 3), float)
 
+    # muted sage-grey gravel shoulders (no brown dirt band)
     dirt = np.stack([
-        0.34 + 0.16 * n1,
-        0.27 + 0.13 * n1,
-        0.18 + 0.10 * n2,
+        0.30 + 0.12 * n1,
+        0.33 + 0.12 * n1,
+        0.20 + 0.09 * n2,
     ], axis=-1)
     asphalt = np.stack([
         0.19 + 0.12 * n1 + 0.05 * n3,
@@ -82,7 +83,7 @@ def make_road():
         x = rng.uniform(0, 170) if rng.random() < 0.5 else rng.uniform(855, 1023)
         y = rng.uniform(0, H)
         r = rng.uniform(1, 3.2)
-        c = rng.choice([(170, 148, 112, 170), (110, 92, 66, 170), (138, 118, 86, 170)])
+        c = rng.choice([(158, 160, 128, 170), (112, 114, 92, 170), (136, 140, 108, 170)])
         for oy in (-H, 0, H):
             d.ellipse([x - r, y + oy - r, x + r, y + oy + r], fill=tuple(int(v) for v in c))
     # cracks (random walks inside asphalt)

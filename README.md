@@ -18,29 +18,37 @@ blends two reference environments into one loop:
 - Full lap of the Golden Mile with checkpoints, lap timing and best-lap
   tracking, wrong-way detection, and reset-to-track
 - En-route HUD inspired by the references: speedometer, RPM bar, gear, lap /
-  time, FPS readout, camera / sound / reset controls
-- Three cameras: chase far, chase close, and a cockpit/handlebar view
+  time, FPS readout, sound / reset controls
+- One camera: a first-person cockpit/handlebar view. No rider character is
+  shown — only the front of the motorcycle (bars, mirrors, windscreen,
+  fairing) from inside the cockpit
 
-**Controls** — Touch: on-screen ◀ ▶ steering and THROTTLE/BRAKE pedals.
-Keyboard: WASD/arrows, SPACE handbrake, **F** mount, **C** camera, **R**
-reset, **M** mute, ESC menu. Gamepad triggers/stick also work.
+**Controls** — Touch: large on-screen ◀ ▶ steering pads and THROTTLE/BRAKE
+pedals with true multi-touch (hold the throttle and steer simultaneously).
+Keyboard: WASD/arrows, SPACE handbrake, **F** ride, **R** reset, **M** mute,
+ESC menu. Gamepad triggers/stick also work.
 
 ## Graphics & performance
 
 - Godot 4.4 **Mobile renderer on Vulkan** (no OpenGL ES), ETC2/ASTC texture
   compression, MSAA 2×, ACES tone mapping, warm fog/sky atmosphere
 - Everything is custom meshwork generated in code — swept-tube frame and
-  exhaust, lathed fuel tank/helmet, spoked wheels with tread knobs, extruded
+  exhaust, lathed fuel tank, spoked wheels with tread knobs, extruded
   fairings/seat/profiles, a spline road ribbon with a painted worn-markings
-  texture, procedural heightfield terrain, recursively branched trees with
-  leaf-card canopies, instanced wheat/grass with a wind shader, farms,
-  fences, hay bales, power lines and a distant mountain ring. No primitive
-  cube/sphere/cylinder stand-ins are used for the world.
-- Target **90 FPS on mid-range Android devices**: instanced MultiMesh
-  vegetation (~40k instances), one directional shadow cascade, baked
-  vertex-colour biomes, and three quality presets (ULTRA / BALANCED /
-  PERFORMANCE) that scale resolution, shadows and vegetation density.
-  Actual frame rate depends on device GPU/refresh rate.
+  texture, procedural heightfield terrain (green biomes throughout),
+  recursively branched trees with leaf-card canopies, instanced wheat/grass
+  with a wind shader, farms, fences, hay bales, power lines and a distant
+  mountain ring. No primitive cube/sphere/cylinder stand-ins are used.
+- Performance without cutting visuals — the same models, textures, shadow
+  quality and vegetation counts as before, optimized underneath:
+  vegetation is split into 120 m spatial chunks (~390 MultiMesh nodes) so
+  **frustum culling** (camera + shadow passes) and per-chunk **distance
+  culling** actually skip off-screen instances; **occlusion culling** is
+  enabled with occluder volumes on the farm buildings; driving physics does
+  a single cached nearest-track lookup per tick; HUD text updates only on
+  change; and the frame rate is **unlocked** (`Engine.max_fps = 0`, vsync
+  off) so a 90/120 Hz display runs at its refresh rate. An enlarged audio
+  output buffer (30 ms) prevents engine/wind loop stutter.
 - All textures and the engine/wind audio loops are procedurally generated
   by `tools/generate_assets.py` (numpy + Pillow) — no external assets.
 
@@ -64,11 +72,11 @@ SDK build-tools 34, non-Gradle export preset, debug-key signed).
 
 ```
 scenes/main.tscn            entry scene
-scripts/main.gd             game loop, physics, cameras, HUD, audio
+scripts/main.gd             game loop, physics, cockpit camera, HUD, audio, multi-touch
 scripts/track_data.gd       circuit spline, terrain heightfield, nearest-track queries
 scripts/world_builder.gd    terrain, road, gates, signs, poles+wires, farms, mountains
-scripts/vegetation.gd       instanced wheat/grass/trees/bushes/rocks + colliders
-scripts/bike_factory.gd     articulated motorcycle + rider (custom meshes)
+scripts/vegetation.gd       chunk-culled instanced wheat/grass/trees/bushes/rocks + colliders
+scripts/bike_factory.gd     articulated motorcycle (custom meshes, no rider)
 scripts/tree_factory.gd     branched procedural trees, bushes, rocks
 scripts/mesh_kit.gd         swept/lathed/extruded mesh construction helpers
 shaders/wind_tuft.gdshader  wind-sway foliage shader

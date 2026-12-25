@@ -35,7 +35,7 @@ static func make_materials() -> Dictionary:
 	head_m.emission_enabled = true
 	head_m.emission = Color(1.0, 0.95, 0.82)
 	head_m.emission_energy_multiplier = 1.2
-	var screen_m := _mat(Color(0.65, 0.75, 0.82, 0.38), 0.08, 0.4)
+	var screen_m := _mat(Color(0.65, 0.75, 0.82, 0.22), 0.08, 0.4)
 	screen_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var visor_m := _mat(Color(0.04, 0.05, 0.08), 0.12, 0.6)
 	var jacket := _mat(Color(0.10, 0.10, 0.13), 0.8, 0.0)
@@ -180,7 +180,10 @@ static func build(mats: Dictionary) -> Dictionary:
 		for c_i in scr_cols:
 			MeshKit.add_quad(s_screen, scr_grid[r_i][c_i], scr_grid[r_i][c_i + 1],
 					scr_grid[r_i + 1][c_i + 1], scr_grid[r_i + 1][c_i])
-	steer.add_child(_mi([s_screen], [mats["screen"]], "Windscreen"))
+	# screen is fairing-mounted (does not turn with the bars)
+	var scr_mi := _mi([s_screen], [mats["screen"]], "Windscreen")
+	scr_mi.position = steer.position
+	lean.add_child(scr_mi)
 
 	# --------------------------------------------------------------- tank/seat
 	var s_tank := MeshKit.new_surf()
@@ -345,96 +348,11 @@ static func build(mats: Dictionary) -> Dictionary:
 	MeshKit.add_box(s_stand, Transform3D(Basis.IDENTITY, Vector3(-0.14, -0.325, 0.03)), Vector3(0.07, 0.018, 0.09))
 	stand_pivot.add_child(_mi([s_stand], [mats["dark_metal"]], "SideStand"))
 
-	# ------------------------------------------------------------------- rider
-	var rider := _build_rider(mats)
-	lean.add_child(rider)
+	# No rider character: gameplay uses a first-person cockpit camera, so
+	# only the motorcycle itself exists in the scene.
+	var rider: Node3D = null
 
 	return {"root": root, "lean": lean, "steer": steer, "front_wheel": front,
 		"rear_wheel": rear, "rider": rider, "stand": stand_pivot}
 
 
-static func _build_rider(mats: Dictionary) -> Node3D:
-	var rider := Node3D.new()
-	rider.name = "Rider"
-	rider.visible = false
-	# torso: elliptical sweep along the spine, shoulders hunched to the bars
-	var s_torso := MeshKit.new_surf()
-	var spine: Array = [Vector3(0, 0.92, 0.33), Vector3(0, 1.07, 0.15), Vector3(0, 1.20, -0.02), Vector3(0, 1.26, -0.10)]
-	MeshKit.add_tube(s_torso, spine, 0.175, 0.155, 14, 1.0, Color.WHITE, Vector2(1.05, 0.72))
-	rider.add_child(_mi([s_torso], [mats["jacket"]], "Torso"))
-	# chest stripe + shoulder armour
-	var s_chest := MeshKit.new_surf()
-	MeshKit.add_tube(s_chest, [Vector3(0, 1.22, -0.155), Vector3(0, 1.10, -0.045), Vector3(0, 0.98, 0.10)],
-			0.055, 0.045, 8, 1.0, Color.WHITE, Vector2(1.4, 0.4))
-	for sx in [-1.0, 1.0]:
-		MeshKit.add_lathe_elliptical(s_chest, [Vector2(0.02, -0.05), Vector2(0.075, -0.02),
-			Vector2(0.085, 0.03), Vector2(0.05, 0.07)], 12,
-			Transform3D(Basis.IDENTITY, Vector3(sx * 0.205, 1.25, -0.03)), 1.0, 1.0)
-	rider.add_child(_mi([s_chest], [mats["jacket_red"]], "ChestAndShoulders"))
-	# arms to the grips
-	var s_arms := MeshKit.new_surf()
-	for sx in [-1.0, 1.0]:
-		var shoulder := Vector3(sx * 0.20, 1.24, -0.03)
-		var elbow := Vector3(sx * 0.305, 1.06, -0.14)
-		var hand := Vector3(sx * 0.315, 1.075, -0.395)
-		MeshKit.add_tube(s_arms, [shoulder, elbow], 0.062, 0.052, 10)
-		MeshKit.add_tube(s_arms, [elbow, hand], 0.050, 0.042, 10)
-	rider.add_child(_mi([s_arms], [mats["jacket"]], "Arms"))
-	var s_gloves := MeshKit.new_surf()
-	for sx in [-1.0, 1.0]:
-		MeshKit.add_lathe_elliptical(s_gloves, [Vector2(0.01, -0.055), Vector2(0.045, -0.02),
-			Vector2(0.05, 0.02), Vector2(0.03, 0.055), Vector2(0.01, 0.06)], 12,
-			Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(sx * 0.315, 1.075, -0.40)), 1.0, 1.25)
-	rider.add_child(_mi([s_gloves], [mats["black"]], "Gloves"))
-	# legs: thigh + shin sweeps, knee armour, extruded boots on the pegs
-	var s_legs := MeshKit.new_surf()
-	for sx in [-1.0, 1.0]:
-		var hip := Vector3(sx * 0.13, 0.96, 0.27)
-		var knee := Vector3(sx * 0.245, 0.79, -0.04)
-		var ankle := Vector3(sx * 0.245, 0.36, 0.09)
-		MeshKit.add_tube(s_legs, [hip, knee], 0.078, 0.062, 10)
-		MeshKit.add_tube(s_legs, [knee, ankle], 0.056, 0.045, 10)
-	rider.add_child(_mi([s_legs], [mats["pants"]], "Legs"))
-	var s_knee := MeshKit.new_surf()
-	for sx in [-1.0, 1.0]:
-		MeshKit.add_lathe_elliptical(s_knee, [Vector2(0.01, -0.055), Vector2(0.055, -0.02),
-			Vector2(0.06, 0.025), Vector2(0.03, 0.06)], 12,
-			Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(sx * 0.245, 0.79, -0.075)), 1.0, 1.1)
-	rider.add_child(_mi([s_knee], [mats["paint"]], "KneeArmour"))
-	var s_boot := MeshKit.new_surf()
-	var boot_profile: Array = [Vector2(-0.17, 0.28), Vector2(-0.06, 0.27), Vector2(0.06, 0.29),
-		Vector2(0.09, 0.37), Vector2(0.03, 0.42), Vector2(-0.09, 0.40), Vector2(-0.15, 0.34)]
-	for sx in [-1.0, 1.0]:
-		var x0: float = sx * 0.20
-		var x1: float = sx * 0.29
-		MeshKit.add_extrude_zy(s_boot, boot_profile, minf(x0, x1), maxf(x0, x1))
-	rider.add_child(_mi([s_boot], [mats["black"]], "Boots"))
-	# helmet: elliptical lathed shell, red band, peak, dark visor
-	var helmet := Node3D.new()
-	helmet.position = Vector3(0, 1.42, -0.12)
-	helmet.rotation.x = deg_to_rad(14.0)
-	rider.add_child(helmet)
-	var s_helm := MeshKit.new_surf()
-	var helm_profile: Array = [Vector2(0.012, -0.155), Vector2(0.10, -0.135), Vector2(0.15, -0.07),
-		Vector2(0.165, 0.0), Vector2(0.155, 0.07), Vector2(0.12, 0.13), Vector2(0.06, 0.165), Vector2(0.012, 0.175)]
-	MeshKit.add_lathe_elliptical(s_helm, helm_profile, 24, Transform3D.IDENTITY, 0.93, 1.16)
-	helmet.add_child(_mi([s_helm], [mats["paint_white"]], "Helmet"))
-	var s_band := MeshKit.new_surf()
-	MeshKit.add_lathe_elliptical(s_band, [Vector2(0.166, -0.028), Vector2(0.172, 0.008), Vector2(0.164, 0.042)],
-			24, Transform3D.IDENTITY, 0.945, 1.175)
-	helmet.add_child(_mi([s_band], [mats["paint"]], "HelmetBand"))
-	var s_peak := MeshKit.new_surf()
-	MeshKit.add_box(s_peak, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-10.0)), Vector3(0, 0.075, -0.22)),
-			Vector3(0.17, 0.016, 0.15))
-	helmet.add_child(_mi([s_peak], [mats["paint"]], "HelmetPeak"))
-	var s_visor := MeshKit.new_surf()
-	var vcols := 8
-	var vpts: Array = []
-	for ci in vcols + 1:
-		var phi := lerpf(-0.85, 0.85, float(ci) / float(vcols))
-		var dir_pt := Vector3(sin(phi) * 0.158, 0, -cos(phi) * 0.198)
-		vpts.append([dir_pt + Vector3(0, -0.030, 0), dir_pt + Vector3(0, 0.085, 0)])
-	for ci in vcols:
-		MeshKit.add_quad(s_visor, vpts[ci][0], vpts[ci + 1][0], vpts[ci + 1][1], vpts[ci][1])
-	helmet.add_child(_mi([s_visor], [mats["visor"]], "Visor"))
-	return rider

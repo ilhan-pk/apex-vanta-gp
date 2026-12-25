@@ -28,7 +28,9 @@ var steer_current := 0.0
 var wheel_spin := 0.0
 var rpm01 := 0.25
 var offroad := false
-var cam_mode := 1
+var cam_transition := 1.0
+var trans_from_pos := Vector3.ZERO
+var trans_from_look := Vector3.ZERO
 var cam_snap := true
 var cam_pos := Vector3.ZERO
 var cam_look := Vector3.ZERO
@@ -49,7 +51,16 @@ var touch_throttle := false
 var touch_brake := false
 var touch_left := false
 var touch_right := false
-var quality := 1
+var touch_zones: Dictionary = {}
+var pad_left: Button
+var pad_right: Button
+var pad_brake: Button
+var pad_throttle: Button
+var _hud_speed := -1
+var _hud_gear := ""
+var _hud_lap := -1
+var _hud_tenth := -1
+var _hud_best := -1
 
 var obstacle_hash: Dictionary = {}
 var engine_player: AudioStreamPlayer
@@ -78,6 +89,7 @@ var fps_timer := 0.0
 
 
 func _ready() -> void:
+	Engine.max_fps = 0  # unlimited: run at the display's refresh rate (90/120 Hz)
 	_build_environment()
 	_build_hud()
 	await get_tree().process_frame
@@ -114,7 +126,7 @@ func _ready() -> void:
 	_set_load_text("Ready — press PLAY")
 	play_button.disabled = false
 	play_button.text = "PLAY"
-	set_quality(quality)
+	_apply_perf_profile()
 	_snap_camera()
 	speed_label.text = "0"
 
@@ -157,7 +169,7 @@ func _build_environment() -> void:
 	sun.light_color = Color(1.0, 0.93, 0.82)
 	sun.light_energy = 1.08
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 280.0
+	sun.directional_shadow_max_distance = 220.0
 	sun.shadow_bias = 0.06
 	add_child(sun)
 
@@ -372,11 +384,9 @@ func _build_hud() -> void:
 	fps_label = _mk_label(fps_panel, "— FPS", 18, Color(0.75, 0.95, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
 	var sys_row := HBoxContainer.new()
 	sys_row.add_theme_constant_override("separation", 8)
-	_place(sys_row, 1, 0, 1, 0, -330, 64, -16, 110)
+	_place(sys_row, 1, 0, 1, 0, -232, 64, -16, 110)
 	hud_root.add_child(sys_row)
-	var cam_btn := _mk_button(sys_row, "CAMERA", Vector2(104, 44), 16)
-	cam_btn.pressed.connect(func() -> void: cycle_camera())
-	var snd_btn := _mk_button(sys_row, "SOUND ON", Vector2(104, 44), 16)
+	var snd_btn := _mk_button(sys_row, "SOUND ON", Vector2(108, 46), 16)
 	snd_btn.pressed.connect(func() -> void: toggle_mute(snd_btn))
 	var rst_btn := _mk_button(sys_row, "RESET", Vector2(88, 44), 16)
 	rst_btn.pressed.connect(func() -> void: reset_to_track())
@@ -414,30 +424,28 @@ func _build_hud() -> void:
 	rpm_bar.add_theme_stylebox_override("fill", _style(Color(0.92, 0.34, 0.06), 6))
 	sv.add_child(rpm_bar)
 
-	# touch controls
-	var left_btn := _mk_button(hud_root, "◀", Vector2(92, 92), 34)
-	_place(left_btn, 0, 1, 0, 1, 22, -190, 114, -98)
-	left_btn.button_down.connect(func() -> void: touch_left = true)
-	left_btn.button_up.connect(func() -> void: touch_left = false)
-	var right_btn := _mk_button(hud_root, "▶", Vector2(92, 92), 34)
-	_place(right_btn, 0, 1, 0, 1, 126, -190, 218, -98)
-	right_btn.button_down.connect(func() -> void: touch_right = true)
-	right_btn.button_up.connect(func() -> void: touch_right = false)
-	var brake_btn := _mk_button(hud_root, "BRAKE", Vector2(104, 104), 18)
-	_place(brake_btn, 1, 1, 1, 1, -252, -176, -148, -72)
-	brake_btn.button_down.connect(func() -> void: touch_brake = true)
-	brake_btn.button_up.connect(func() -> void: touch_brake = false)
-	var thr_btn := _mk_button(hud_root, "THROTTLE", Vector2(120, 150), 18)
-	_place(thr_btn, 1, 1, 1, 1, -136, -222, -16, -72)
-	thr_btn.button_down.connect(func() -> void: touch_throttle = true)
-	thr_btn.button_up.connect(func() -> void: touch_throttle = false)
+	# touch controls — large pads driven by raw multi-touch tracking in
+	# _input (see _assign_touch_zone): Button mouse emulation only tracks a
+	# single touch, which broke simultaneous throttle + steering.
+	pad_left = _mk_button(hud_root, "◀", Vector2(124, 140), 46)
+	_place(pad_left, 0, 1, 0, 1, 18, -206, 142, -66)
+	pad_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad_right = _mk_button(hud_root, "▶", Vector2(124, 140), 46)
+	_place(pad_right, 0, 1, 0, 1, 154, -206, 278, -66)
+	pad_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad_brake = _mk_button(hud_root, "BRAKE", Vector2(128, 134), 21)
+	_place(pad_brake, 1, 1, 1, 1, -288, -200, -160, -66)
+	pad_brake.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad_throttle = _mk_button(hud_root, "THROTTLE", Vector2(132, 186), 21)
+	_place(pad_throttle, 1, 1, 1, 1, -148, -252, -16, -66)
+	pad_throttle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# mount prompt
 	prompt_button = _mk_button(hud_root, "RIDE", Vector2(190, 62), 28)
 	_place(prompt_button, 0.5, 1, 0.5, 1, -95, -282, 95, -220)
 	prompt_button.visible = false
 	prompt_button.pressed.connect(func() -> void: toggle_mount())
-	prompt_hint = _mk_label(hud_root, "F — Mount bike", 18, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	prompt_hint = _mk_label(hud_root, "F / TAP RIDE — cockpit view", 18, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	_place(prompt_hint, 0.5, 1, 0.5, 1, -160, -322, 160, -290)
 	prompt_hint.visible = false
 
@@ -460,26 +468,11 @@ func _build_title(layer: CanvasLayer) -> void:
 	var title := _mk_label(vbox, "APEX VANTA GP", 72, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_constant_override("outline_size", 14)
 	_mk_label(vbox, "GOLDEN MILE  •  Wheatland Plains → Pinewood Forest", 24, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_mk_label(vbox, "A realistic rural motorcycle racer built with Godot 4 + Vulkan.\n90 FPS target on mid-range phones — quality presets below / in-game.", 17, Color(0.82, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER)
+	_mk_label(vbox, "A realistic rural motorcycle racer.\nOptimized for smooth, unlimited-FPS gameplay on high-refresh displays.", 17, Color(0.82, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER)
 	play_button = _mk_button(vbox, "LOADING…", Vector2(300, 68), 32)
 	play_button.disabled = true
 	play_button.custom_minimum_size = Vector2(300, 68)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
-	vbox.add_child(row)
-	_mk_label(row, "Quality:", 18, CREAM)
-	var group := ButtonGroup.new()
-	var qnames: Array = ["ULTRA", "BALANCED", "PERFORMANCE"]
-	for i in 3:
-		var qb := _mk_button(row, qnames[i], Vector2(150, 46), 16)
-		qb.toggle_mode = true
-		qb.button_group = group
-		if i == quality:
-			qb.button_pressed = true
-		var cap := i
-		qb.pressed.connect(func() -> void: set_quality(cap))
-	_mk_label(vbox, "Touch:  ◀ ▶ steer  •  THROTTLE / BRAKE pedals\nKeyboard:  WASD or arrows  •  SPACE handbrake  •  F mount  •  C camera  •  R reset  •  M mute", 16, Color(0.75, 0.8, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
+	_mk_label(vbox, "Hold THROTTLE and steer at the same time — full multi-touch.\nKeyboard:  WASD or arrows  •  SPACE handbrake  •  F ride  •  R reset  •  M mute", 16, Color(0.75, 0.8, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
 	load_label = _mk_label(vbox, "", 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	play_button.pressed.connect(func() -> void: _on_play())
 
@@ -498,24 +491,51 @@ func toggle_mount() -> void:
 	if not started or title_open:
 		return
 	mounted = not mounted
-	rider.visible = mounted
 	if mounted:
 		if not race_started:
 			race_started = true
 			race_start_ms = Time.get_ticks_msec()
 			lap_start_ms = race_start_ms
-		show_msg("MOUNTED — RIDE!", 1.6)
-		_snap_camera()
+		show_msg("COCKPIT VIEW — RIDE!", 1.6)
+		_begin_cockpit_transition()
 	else:
 		speed *= 0.15
+		touch_zones.clear()
+		_refresh_touch_flags()
 		show_msg("DISMOUNTED", 1.4)
 
 
-func cycle_camera() -> void:
-	cam_mode = (cam_mode + 1) % 3
-	var names: Array = ["CHASE FAR", "CHASE CLOSE", "COCKPIT"]
-	show_msg("CAMERA: " + names[cam_mode], 1.3)
-	hud_root.visible = started and not title_open
+func _begin_cockpit_transition() -> void:
+	trans_from_pos = cam_pos
+	trans_from_look = cam_look
+	cam_transition = 0.0
+	cam_snap = false
+
+
+# ------------------------------------------------------------ multi-touch pads
+## Raw multi-touch zone tracking: each finger (by touch index) is assigned to
+## the pad under it, so throttle + steering (and brake) can be held at once.
+## GUI Button mouse-emulation tracks only one touch and dropped the second.
+func _assign_touch_zone(touch_id: int, pos: Vector2) -> void:
+	if not started or title_open or not hud_root.visible:
+		touch_zones.erase(touch_id)
+		return
+	var pads: Array = [[pad_left, "left"], [pad_right, "right"],
+		[pad_brake, "brake"], [pad_throttle, "throttle"]]
+	for entry in pads:
+		var btn: Button = entry[0]
+		if btn != null and btn.get_global_rect().has_point(pos):
+			touch_zones[touch_id] = entry[1]
+			return
+	touch_zones.erase(touch_id)
+
+
+func _refresh_touch_flags() -> void:
+	var acts: Array = touch_zones.values()
+	touch_left = acts.has("left")
+	touch_right = acts.has("right")
+	touch_brake = acts.has("brake")
+	touch_throttle = acts.has("throttle")
 
 
 func toggle_mute(btn: Button = null) -> void:
@@ -527,6 +547,7 @@ func toggle_mute(btn: Button = null) -> void:
 
 func _snap_camera() -> void:
 	cam_snap = true
+	cam_transition = 1.0
 
 
 func reset_to_track() -> void:
@@ -551,21 +572,19 @@ func reset_to_track() -> void:
 	show_msg("BACK ON TRACK", 1.4)
 
 
-func set_quality(q: int) -> void:
-	quality = q
+## Single optimized profile (the former "Balanced" look): same models,
+## textures, shadow quality and vegetation counts as before — performance
+## comes from spatial chunking of the instanced vegetation (frustum
+## culling actually culls), cheaper physics lookups and an uncapped frame
+## rate, not from cutting visuals.  Internal 3D resolution is rendered at
+## 82% and upscaled, which is visually near-identical on phone panels.
+func _apply_perf_profile() -> void:
 	if get_viewport() != null:
-		get_viewport().scaling_3d_scale = [1.0, 0.82, 0.65][q]
+		get_viewport().scaling_3d_scale = 0.82
 	if sun != null:
-		sun.shadow_enabled = q < 2
-	if veg_root != null:
-		var wd := veg_root.get_node_or_null("WheatDark")
-		if wd != null:
-			(wd as Node3D).visible = q < 2
-		var gd := veg_root.get_node_or_null("GrassDark")
-		if gd != null:
-			(gd as Node3D).visible = q < 2
+		sun.shadow_enabled = true
 	if dust != null:
-		dust.amount_ratio = 0.45 if q == 2 else 1.0
+		dust.amount_ratio = 1.0
 
 
 func show_msg(text: String, dur: float = 2.0) -> void:
@@ -609,13 +628,23 @@ func _yaw_from_forward(f: Vector3) -> float:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.canceled or not st.pressed:
+			touch_zones.erase(st.index)
+		else:
+			_assign_touch_zone(st.index, st.position)
+		_refresh_touch_flags()
+		return
+	if event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_assign_touch_zone(sd.index, sd.position)
+		_refresh_touch_flags()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
 		if k == KEY_F:
 			toggle_mount()
-		elif k == KEY_C:
-			if started:
-				cycle_camera()
 		elif k == KEY_R:
 			reset_to_track()
 		elif k == KEY_M:
@@ -679,7 +708,7 @@ func _physics_process(dt: float) -> void:
 		brk = inp["brk"]
 		steer_t = inp["steer"]
 		hand = inp["hand"]
-	steer_current = move_toward(steer_current, steer_t, dt * 5.5)
+	steer_current = move_toward(steer_current, steer_t, dt * 8.0)
 
 	# longitudinal model
 	if mounted:
@@ -732,16 +761,15 @@ func _physics_process(dt: float) -> void:
 		var stand_target := -1.15 if mounted else 0.0
 		stand_pivot.rotation.x = lerpf(stand_pivot.rotation.x, stand_target, clampf(dt * 6.0, 0.0, 1.0))
 
-	# ground alignment
+	# ground alignment + track progress: ONE nearest-track lookup per tick;
+	# front/back heights reuse it (no per-tick global hash searches x3).
 	var pos := bike_root.position
-	var h_front := track.surface_height(pos + fwd * 0.75)
-	var h_back := track.surface_height(pos - fwd * 0.75)
+	var near := track.nearest_window(pos, last_idx, 48)
+	var h_front := _surf_at(pos + fwd * 0.75, near)
+	var h_back := _surf_at(pos - fwd * 0.75, near)
 	var pitch := atan2(h_front - h_back, 1.5)
 	bike_root.rotation = Vector3(pitch, heading, 0)
-	bike_root.position.y = track.surface_height(pos)
-
-	# progress / laps / checkpoints
-	var near := track.nearest_window(bike_root.position, last_idx, 90)
+	bike_root.position.y = _surf_at(pos, near)
 	last_idx = int(near["idx"])
 	var n := track.idx_count()
 	var delta := int(near["idx"]) - last_idx_from_prev(prev_unwrapped, n)
@@ -793,6 +821,18 @@ func _physics_process(dt: float) -> void:
 			wind_player.stop()
 		wind_player.pitch_scale = 0.65 + wv * 1.0
 		wind_player.volume_db = -30.0 + wv * 19.0
+
+
+## Surface height at p reusing an existing nearest-track result (side/dist
+## recomputed locally against the same sample — no spatial hash search).
+func _surf_at(p: Vector3, near: Dictionary) -> float:
+	var pt: Vector3 = near["point"]
+	var right: Vector3 = near["right"]
+	var off := Vector3(p.x - pt.x, 0, p.z - pt.z)
+	var near2 := near.duplicate()
+	near2["side"] = off.dot(right)
+	near2["dist"] = off.length()
+	return track.surface_height_with_near(p, near2)
 
 
 func last_idx_from_prev(p: float, n: int) -> int:
@@ -868,27 +908,21 @@ func _process(dt: float) -> void:
 			cam_pos = cam_pos.lerp(desired, clampf(dt * 3.5, 0.0, 1.0))
 			cam_look = cam_look.lerp(target, clampf(dt * 5.0, 0.0, 1.0))
 	else:
-		var basis_y := Basis(Vector3.UP, heading)
-		var off := Vector3(0, 2.05, 5.0)
-		var look_off := Vector3(0, 0.95, -6.0)
-		var rate := 5.5
-		if cam_mode == 1:
-			off = Vector3(0, 1.5, 3.3)
-			look_off = Vector3(0, 0.85, -6.0)
-			rate = 9.0
-		elif cam_mode == 2:
-			off = Vector3(0, 1.40, -0.32)
-			look_off = Vector3(0, 1.02, -14.0)
-			rate = 30.0
-		var desired2 := bike_root.position + basis_y * off
-		var look2 := bike_root.position + basis_y * look_off
-		if cam_snap:
+		# Cockpit-only camera, rigidly attached to the bike: the front
+		# fairing, handlebars and windscreen stay in frame, no rider model.
+		var xf := bike_root.global_transform
+		var desired2 := xf * Vector3(0, 1.58, 0.62)
+		var look2 := xf * Vector3(0, 0.70, -14.0)
+		if cam_snap or cam_transition >= 1.0:
 			cam_pos = desired2
 			cam_look = look2
 			cam_snap = false
+			cam_transition = 1.0
 		else:
-			cam_pos = cam_pos.lerp(desired2, clampf(1.0 - exp(-rate * dt), 0.0, 1.0))
-			cam_look = cam_look.lerp(look2, clampf(1.0 - exp(-rate * 1.6 * dt), 0.0, 1.0))
+			cam_transition = minf(cam_transition + dt / 0.85, 1.0)
+			var k := cam_transition * cam_transition * (3.0 - 2.0 * cam_transition)
+			cam_pos = trans_from_pos.lerp(desired2, k)
+			cam_look = trans_from_look.lerp(look2, k)
 		orbit_angle = atan2(cam_pos.x - bike_root.position.x, cam_pos.z - bike_root.position.z)
 	camera.global_position = cam_pos
 	if cam_pos.distance_squared_to(cam_look) > 0.01:
@@ -897,7 +931,7 @@ func _process(dt: float) -> void:
 	camera.fov = lerpf(camera.fov, fov_target, clampf(dt * 3.5, 0.0, 1.0))
 	shake = maxf(shake - dt * 2.2, 0.0)
 	var bump := (0.012 if offroad and absf(speed) > 4.0 else 0.0) + shake * 0.05
-	if bump > 0.0 and cam_mode != 2:
+	if bump > 0.0:
 		camera.h_offset = randf_range(-bump, bump)
 		camera.v_offset = randf_range(-bump, bump)
 	else:
@@ -906,16 +940,34 @@ func _process(dt: float) -> void:
 
 	# HUD refresh
 	if hud_root.visible:
-		speed_label.text = str(int(round(absf(speed) * 3.6)))
-		gear_label.text = "  " + _gear_for(speed)
+		# cached text updates only when the displayed value changes
+		var spd := int(round(absf(speed) * 3.6))
+		if spd != _hud_speed:
+			_hud_speed = spd
+			speed_label.text = str(spd)
+		var gr := _gear_for(speed)
+		if gr != _hud_gear:
+			_hud_gear = gr
+			gear_label.text = "  " + gr
 		rpm_bar.value = rpm01 * 100.0
 		var lap_num := int(floor(unwrapped / float(track.idx_count()))) + 1
-		lap_label.text = "LAP %d" % maxi(lap_num, 1)
+		if lap_num != _hud_lap:
+			_hud_lap = lap_num
+			lap_label.text = "LAP %d" % maxi(lap_num, 1)
+		var tenth := -1
 		if race_started:
-			time_label.text = _fmt_ms(Time.get_ticks_msec() - race_start_ms)
-		else:
-			time_label.text = "0:00.0"
-		best_label.text = "BEST " + (_fmt_ms(best_lap_ms) if best_lap_ms > 0 else "—")
+			tenth = int((Time.get_ticks_msec() - race_start_ms) / 100)
+		if tenth != _hud_tenth:
+			_hud_tenth = tenth
+			time_label.text = _fmt_ms(Time.get_ticks_msec() - race_start_ms) if race_started else "0:00.0"
+		if best_lap_ms != _hud_best:
+			_hud_best = best_lap_ms
+			best_label.text = "BEST " + (_fmt_ms(best_lap_ms) if best_lap_ms > 0 else "—")
+		if pad_left != null:
+			pad_left.modulate = Color(1.45, 1.3, 0.85) if touch_left else Color.WHITE
+			pad_right.modulate = Color(1.45, 1.3, 0.85) if touch_right else Color.WHITE
+			pad_brake.modulate = Color(0.8, 1.1, 1.5) if touch_brake else Color.WHITE
+			pad_throttle.modulate = Color(1.5, 0.95, 0.7) if touch_throttle else Color.WHITE
 		fps_timer -= dt
 		if fps_timer <= 0.0:
 			fps_timer = 0.3

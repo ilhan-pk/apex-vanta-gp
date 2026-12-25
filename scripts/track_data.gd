@@ -219,7 +219,12 @@ func ground_height(x: float, z: float) -> float:
 
 ## Bike ground height incl. the raised road ribbon.
 func surface_height(pos: Vector3) -> float:
-	var near := nearest_global(pos)
+	return surface_height_with_near(pos, nearest_global(pos))
+
+
+## Same, reusing a caller-supplied nearest-track result (hot path: the
+## driving physics queries heights three times per tick).
+func surface_height_with_near(pos: Vector3, near: Dictionary) -> float:
 	var h := height_with_track(pos.x, pos.z, near)
 	var side := absf(float(near["side"]))
 	h += 0.12 * (1.0 - smoothstep(5.8, 6.9, side))

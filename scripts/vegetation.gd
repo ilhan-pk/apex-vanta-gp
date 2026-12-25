@@ -35,21 +35,53 @@ func _wind_mat(tex_path: String, tint: Color, strength: float) -> ShaderMaterial
 	return m
 
 
-func _multimesh(mesh: Mesh, transforms: Array, shadow: bool, nm: String) -> MultiMeshInstance3D:
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = nm
+## Spatially chunked MultiMesh: instances are grouped into 120 m cells,
+## one MultiMeshInstance3D per cell.  This is what makes frustum culling
+## effective — a single world-spanning MultiMesh is never culled (its AABB
+## always intersects the frustum, so every instance is vertex-processed
+## every frame).  Per-cell nodes are culled by both the camera frustum and
+## the shadow frustum, and get a generous distance-culling range beyond
+## the fog.  Identical instances/geometry — no visual change.
+func _multimesh(mesh: Mesh, transforms: Array, shadow: bool, nm: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = nm
 	if transforms.is_empty():
-		mmi.visible = false
-		return mmi
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = transforms.size()
-	for i in transforms.size():
-		mm.set_instance_transform(i, transforms[i])
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mmi
+		root.visible = false
+		return root
+	var dist_end := 550.0
+	if nm.begins_with("Wheat"):
+		dist_end = 520.0
+	elif nm.begins_with("Grass"):
+		dist_end = 340.0
+	elif nm.begins_with("Trees"):
+		dist_end = 950.0
+	elif nm.begins_with("Bushes"):
+		dist_end = 600.0
+	elif nm.begins_with("Rocks"):
+		dist_end = 700.0
+	var cells: Dictionary = {}
+	for tr in transforms:
+		var o: Vector3 = (tr as Transform3D).origin
+		var key := Vector2i(floori(o.x / 120.0), floori(o.z / 120.0))
+		if not cells.has(key):
+			cells[key] = []
+		(cells[key] as Array).append(tr)
+	for key in cells:
+		var list: Array = cells[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "%s_%d_%d" % [nm, key.x, key.y]
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = dist_end
+		mmi.extra_cull_margin = 4.0
+		root.add_child(mmi)
+	return root
 
 
 func _xform(pos: Vector3, yaw: float, sxz: float, sy: float = -1.0) -> Transform3D:
