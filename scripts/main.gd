@@ -15,7 +15,6 @@ var front_wheel: Node3D
 var rear_wheel: Node3D
 var rider: Node3D
 var stand_pivot: Node3D
-var sun: DirectionalLight3D
 var camera: Camera3D
 var veg_root: Node3D
 
@@ -160,7 +159,7 @@ func _build_environment() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.98
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 1.05
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.04
@@ -171,14 +170,9 @@ func _build_environment() -> void:
 	we.environment = env
 	add_child(we)
 
-	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -38, 10)
-	sun.light_color = Color(1.0, 0.93, 0.82)
-	sun.light_energy = 1.08
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 160.0
-	sun.shadow_bias = 0.06
-	add_child(sun)
+	# No DirectionalLight3D by design: lighting is sky ambient/reflection
+	# only, so there is no shadow pass at all (biggest single FPS saving
+	# on tile-based mobile GPUs).
 
 	camera = Camera3D.new()
 	camera.fov = 62.0
@@ -585,20 +579,16 @@ func reset_to_track() -> void:
 
 
 ## Single optimized profile: same models, textures and vegetation counts
-## as before, with the fastest shadow settings (256px directional shadow,
-## hard filter — see project.godot) — performance
-## comes from spatial chunking of the instanced vegetation (frustum
-## culling actually culls), cheaper physics lookups and an uncapped frame
-## rate, not from cutting visuals.  Internal 3D resolution is rendered at
-## 82% and upscaled, which is visually near-identical on phone panels.
+## as before, no DirectionalLight3D (sky ambient/reflection lighting only,
+## no shadow pass) — performance comes from spatial chunking of the
+## instanced vegetation (frustum culling actually culls), cheaper physics
+## lookups, dynamic resolution scaling and an uncapped frame rate.
 func _apply_perf_profile() -> void:
 	var rr := DisplayServer.screen_get_refresh_rate()
 	_refresh_target = clampf(rr, 60.0, 144.0) if rr > 1.0 else 60.0
 	if get_viewport() != null:
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 		get_viewport().scaling_3d_scale = _dyn_scale
-	if sun != null:
-		sun.shadow_enabled = true
 	if dust != null:
 		dust.amount_ratio = 1.0
 

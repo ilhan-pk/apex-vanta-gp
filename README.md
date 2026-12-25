@@ -40,11 +40,11 @@ ESC menu. Gamepad triggers/stick also work.
   with a wind shader, farms, fences, hay bales, power lines and a distant
   mountain ring. No primitive cube/sphere/cylinder stand-ins are used.
 - Performance tuning (v1.0.4) — the same models, textures and vegetation
-  counts as before; shadows use the fastest settings (256 px directional
-  shadow map, Hard/Fastest soft-shadow filter, 16-bit positional atlas at
-  256 px on mobile) and the render scale starts at 0.50:
+  counts as before; there is **no DirectionalLight3D** (lighting is sky
+  ambient/reflection only, so no shadow pass runs at all) and the render
+  scale starts at 0.50:
   vegetation is split into 120 m spatial chunks (~390 MultiMesh nodes) so
-  **frustum culling** (camera + shadow passes) and per-chunk **distance
+  **frustum culling** (camera passes) and per-chunk **distance
   culling** actually skip off-screen instances; **occlusion culling** is
   enabled with occluder volumes on the farm buildings; **physics
   interpolation** keeps motion smooth when the display refresh (90/120 Hz)
@@ -55,6 +55,39 @@ ESC menu. Gamepad triggers/stick also work.
   change; and the frame rate is **unlocked** (`Engine.max_fps = 0`, vsync
   off) so a 90/120 Hz display runs at its refresh rate. An enlarged audio
   output buffer (30 ms) prevents engine/wind loop stutter.
+
+  **Optimization technologies used:**
+  - **No DirectionalLight3D** — no directional light node and no shadow
+    pass at all; lighting is sky ambient + sky reflection only
+  - **Unlimited FPS** — `Engine.max_fps = 0`
+  - **VSync Disabled** — `display/window/vsync/vsync_mode = 0`
+  - **Android Frame Pacing (Swappy)** — `enable_frame_pacing = true`
+  - **Dynamic Resolution Scaling** — adaptive `scaling_3d_scale`
+    (0.50–1.00, starts at 0.50) targeting the display refresh rate
+  - **FSR Upscaling** — `Viewport.SCALING_3D_MODE_FSR`
+  - **Frustum Culling** — vegetation split into 120 m spatial chunks
+    (~390 MultiMesh nodes, culled per chunk by the camera)
+  - **Distance Culling** — per-chunk `visibility_range_end`
+    (grass 340 m, wheat 520 m, bushes 600 m, rocks 700 m, trees 750 m)
+  - **Occlusion Culling** — `use_occlusion_culling = true` with manual
+    `BoxOccluder3D` volumes on the farm buildings
+  - **MultiMesh Instancing** — ~40,000 wheat/grass/tree/bush/rock
+    instances in a few hundred draw calls
+  - **ETC2/ASTC VRAM Texture Compression** with generated mipmaps
+    (`mipmaps/generate = true`, `compress/mode = 2`)
+  - **Alpha Scissor** foliage rendering (no transparent-blend sorting cost)
+  - **GPU Vertex-Shader Wind** — vegetation sway in the vertex shader
+  - **Physics Interpolation** — 60 TPS physics, interpolated rendering
+    and camera at 90/120 Hz
+  - **Fixed-Timestep Physics** — 60 physics ticks/second, decoupled
+    from render FPS
+  - **Spatial-Hash Track Queries** — one cached nearest-track lookup
+    per physics tick instead of repeated global searches
+  - **Cached HUD Updates** — labels only re-set when their value changes
+  - **GPU Particles** — `GPUParticles3D` for dust/exhaust
+  - **Enlarged Audio Buffer** — `audio/driver/output_latency_msec = 30`
+    (prevents engine/wind loop stutter)
+
 - All textures and the engine/wind audio loops are procedurally generated
   by `tools/generate_assets.py` (numpy + Pillow) — no external assets.
 
